@@ -1,0 +1,86 @@
+/* Service worker : garde l'appli, les photos et les morceaux de carte déjà vus dispo hors ligne */
+const CACHE = "ziyarat-v1";
+const TILES = "ziyarat-tuiles-v1";
+const MAX_TILES = 1500;
+const BASE = new URL("./", self.location.href).href;
+const SHELL = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png",
+  "./photos/badr.jpg", "./photos/chifa.jpg", "./photos/hamza.jpg", "./photos/hira.jpg",
+  "./photos/houdaybiyyah.jpg", "./photos/rawhah.jpg"];
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    (async () => {
+      const cache = await caches.open(CACHE);
+      await Promise.all(SHELL.map((u) => cache.add(new URL(u, BASE)).catch(() => {})));
+      await self.skipWaiting();
+    })()
+  );
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    (async () => {
+      const keys = await caches.keys();
+      await Promise.all(keys.filter((k) => k !== CACHE && k !== TILES).map((k) => caches.delete(k)));
+      await self.clients.claim();
+    })()
+  );
+});
+
+async function trimTiles() {
+  const cache = await caches.open(TILES);
+  const keys = await cache.keys();
+  for (let i = 0; i < keys.length - MAX_TILES; i++) await cache.delete(keys[i]);
+}
+
+self.addEventListener("fetch", (event) => {
+  const req = event.request;
+  if (req.method !== "GET") return;
+  const url = new URL(req.url);
+
+  // Morceaux de carte : cache d'abord (ils ne changent presque jamais)
+  if (url.hostname.endsWith("tile.openstreetmap.org")) {
+    event.respondWith(
+      (async () => {
+        const cache = await caches.open(TILES);
+        const hit = await cache.match(req);
+        if (hit) return hit;
+        try {
+          const res = await fetch(req);
+          if (res.ok || res.type === "opaque") {
+            cache.put(req, res.clone());
+            trimTiles();
+          }
+          return res;
+        } catch {
+          return new Response("", { status: 504 });
+        }
+      })()
+    );
+    return;
+  }
+
+  if (url.origin !== self.location.origin && !url.hostname.endsWith("fonts.gstatic.com") && !url.hostname.endsWith("fonts.googleapis.com")) return;
+
+  // Appli : réseau d'abord, cache en secours (pour l'ouvrir sans connexion)
+  event.respondWith(
+    (async () => {
+      try {
+        const res = await fetch(req);
+        if (res.ok) {
+          const cache = await caches.open(CACHE);
+          cache.put(req, res.clone());
+        }
+        return res;
+      } catch {
+        const cached = await caches.match(req, { ignoreSearch: true });
+        if (cached) return cached;
+        if (req.mode === "navigate") {
+          const shell = (await caches.match("./index.html")) || (await caches.match("./"));
+          if (shell) return shell;
+        }
+        throw new Error("hors ligne");
+      }
+    })()
+  );
+});

@@ -1,0 +1,116 @@
+/* Charte : vert profond de Médine, sable, or chaud. Toutes les couleurs sont ici. */
+:root {
+  --bg: #fbfaf7;
+  --ink: #1c1d19;
+  --mute: #5d5e57;
+  --line: #e3ddd0;
+  --card: #fff;
+  --green: #17483a;
+  --green-ink: #f3efe4;
+  --sand: #efe4cf;
+  --gold: #a8741f;
+  --gold-light: #d9a54e;
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #11140f;
+    --ink: #ece9e1;
+    --mute: #a7a69c;
+    --line: #2c3128;
+    --card: #181c16;
+    --green: #1b5442;
+    --sand: #2a2a20;
+    --gold: #d9a54e;
+  }
+}
+
+* { box-sizing: border-box; min-width: 0; -webkit-tap-highlight-color: transparent; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 Inter, system-ui, sans-serif; overflow-x: clip; }
+h1, h2, h3 { font-family: "Readex Pro", Inter, sans-serif; font-weight: 600; line-height: 1.1; text-wrap: balance; margin: 0; }
+.ar { font-family: "Readex Pro", sans-serif; }
+button, a.btn { font: inherit; cursor: pointer; }
+:focus-visible { outline: 3px solid var(--gold-light); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* ---------- Bandeau */
+.top { background: var(--green); color: var(--green-ink); padding: calc(18px + var(--safe-t)) max(5vw, 16px) 16px; }
+.top .in { max-width: 1240px; margin: auto; display: flex; flex-wrap: wrap; gap: 10px 24px; align-items: end; justify-content: space-between; }
+.top h1 { font-size: clamp(26px, 5vw, 40px); }
+.top p { margin: 6px 0 0; opacity: 0.85; font-size: 15px; }
+.prog { display: flex; align-items: center; gap: 10px; font-size: 14px; white-space: nowrap; }
+.bar { width: 120px; height: 8px; border-radius: 9px; background: rgba(255, 255, 255, 0.2); overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--gold-light); width: 0; transition: width 0.4s; }
+
+/* ---------- Installation */
+.install { max-width: 1240px; margin: 12px auto 0; padding: 0 max(3vw, 12px); }
+.install .box { display: flex; gap: 12px; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; font-size: 14px; }
+.install .box p { margin: 0; flex: 1; }
+.install .x { flex: none; width: 36px; height: 36px; border-radius: 10px; border: 0; background: transparent; color: var(--mute); font-size: 20px; }
+
+/* ---------- Carte */
+.mapband { max-width: 1240px; margin: auto; padding: 14px max(3vw, 12px) 0; }
+.chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 10px; scrollbar-width: none; }
+.chips::-webkit-scrollbar { display: none; }
+.chip { flex: none; border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 99px; padding: 0 16px; height: 44px; font-weight: 500; }
+.chip[aria-pressed="true"] { background: var(--green); border-color: var(--green); color: var(--green-ink); }
+.chip.loc { margin-left: auto; }
+.chip.loc[aria-pressed="true"] { background: #1d6fd6; border-color: #1d6fd6; color: #fff; }
+.fig { position: relative; height: clamp(360px, 58vh, 620px); border-radius: 18px; overflow: hidden; border: 1px solid var(--line); background: var(--sand); z-index: 0; }
+#map { position: absolute; inset: 0; }
+.note { font-size: 13px; color: var(--mute); margin: 8px 2px 0; }
+
+.pin { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.pin.l { flex-direction: row-reverse; }
+.pin b { flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--green); color: #fff; border: 2.5px solid #fff; display: grid; place-items: center; font: 600 14px "Readex Pro", sans-serif; box-shadow: 0 2px 5px rgba(0, 0, 0, 0.35); }
+.pin.vis b { background: var(--gold); }
+.pin span { font: 600 13px "Readex Pro", sans-serif; color: #1c1d19; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff; }
+.pin.dim { opacity: 0.25; }
+.me { width: 18px; height: 18px; border-radius: 50%; background: #1d6fd6; border: 3px solid #fff; box-shadow: 0 0 0 6px rgba(29, 111, 214, 0.25); }
+.leaflet-container { font-family: Inter, sans-serif; background: var(--sand); }
+
+/* ---------- Liste */
+.list { max-width: 1240px; margin: auto; padding: 22px max(3vw, 12px) calc(48px + var(--safe-b)); }
+.lhead { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.lhead h2 { font-size: 24px; }
+.search { height: 44px; border: 1px solid var(--line); border-radius: 12px; padding: 0 14px; font: 16px Inter, sans-serif; background: var(--card); color: var(--ink); width: min(320px, 100%); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 16px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; display: flex; flex-direction: column; }
+.ph { position: relative; aspect-ratio: 4 / 3; background: var(--sand); overflow: hidden; }
+.ph img, .ph svg { width: 100%; height: 100%; object-fit: cover; display: block; }
+.num { position: absolute; top: 10px; left: 10px; width: 32px; height: 32px; border-radius: 50%; background: var(--green); color: #fff; display: grid; place-items: center; font: 600 15px "Readex Pro", sans-serif; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3); }
+.vis .num { background: var(--gold); }
+.tag { position: absolute; top: 12px; right: 10px; background: rgba(0, 0, 0, 0.55); color: #fff; font-size: 12px; border-radius: 99px; padding: 3px 10px; }
+.cb { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+.cb h3 { font-size: 20px; }
+.cb .ar { color: var(--mute); font-size: 15px; }
+.dist { color: #1d6fd6; font-size: 14px; font-weight: 500; }
+.cb p { margin: 2px 0 8px; color: var(--mute); font-size: 15px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.acts { display: flex; gap: 8px; margin-top: auto; flex-wrap: wrap; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--ink); text-decoration: none; font-weight: 500; font-size: 15px; }
+.btn.pri { background: var(--green); border-color: var(--green); color: var(--green-ink); }
+.empty { padding: 30px; text-align: center; color: var(--mute); }
+
+/* ---------- Fiche d'un lieu */
+.sheet { position: fixed; inset: 0; z-index: 1000; background: var(--bg); overflow-y: auto; transform: translateY(100%); transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1); visibility: hidden; }
+.sheet.open { transform: none; visibility: visible; }
+.sbar { position: sticky; top: 0; z-index: 2; display: flex; justify-content: space-between; gap: 8px; padding: calc(10px + var(--safe-t)) max(3vw, 12px) 10px; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+.shero { max-width: 900px; margin: auto; }
+.shero img, .shero svg { width: 100%; max-height: 52vh; object-fit: cover; display: block; background: var(--sand); }
+.sbody { max-width: 720px; margin: auto; padding: 22px max(5vw, 16px) calc(60px + var(--safe-b)); }
+.sbody h2 { font-size: clamp(28px, 5vw, 40px); }
+.sbody .ar { font-size: 20px; color: var(--mute); margin-top: 6px; }
+.where { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--mute); font-size: 14px; margin: 12px 0 16px; }
+.where b { color: var(--ink); font-weight: 500; }
+.sacts { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; }
+.story p { margin: 0 0 14px; font-size: 17px; line-height: 1.7; }
+.story p:first-child::first-letter { font: 600 2.6em/1 "Readex Pro", sans-serif; float: left; margin: 4px 8px 0 0; color: var(--green); }
+.vt { display: flex; align-items: center; gap: 10px; margin: 26px 0 18px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); cursor: pointer; font-weight: 500; }
+.vt input { width: 22px; height: 22px; accent-color: var(--green); }
+.pn { display: flex; justify-content: space-between; gap: 10px; }
+.pn .btn { flex: 1; max-width: 48%; }
+
+#toast { position: fixed; left: 50%; bottom: calc(24px + var(--safe-b)); transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 12px; font-size: 14px; opacity: 0; transition: opacity 0.25s; pointer-events: none; z-index: 1100; max-width: 90vw; }
+#toast.on { opacity: 1; }
