@@ -4,7 +4,7 @@ Guide de voyage pour visiter des lieux historiques autour de Médine et de La Me
 une carte avec les lieux numérotés, et pour chaque lieu une fiche avec photo, nom arabe, histoire et itinéraire.
 Les textes viennent de la note de voyage partagée par ma sœur (orthographe corrigée seulement).
 
-**En ligne :** https://faazik11.github.io/ziyarat/
+**En ligne :** https://faazik11.github.io/Ziyarat/
 
 ## Comment ça marche
 - **Appli** : TypeScript + Vite, publiée sur GitHub Pages à chaque push sur `main`, installable sur l'écran d'accueil.
