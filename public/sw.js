@@ -1,5 +1,5 @@
 /* Service worker : garde l'appli, les photos et les morceaux de carte déjà vus dispo hors ligne */
-const CACHE = "ziyarat-v3";
+const CACHE = "ziyarat-v4";
 const TILES = "ziyarat-tuiles-v2";
 const MAX_TILES = 1500;
 const BASE = new URL("./", self.location.href).href;
@@ -66,7 +66,8 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(
     (async () => {
       try {
-        const res = await fetch(req);
+        // Pages HTML : on passe outre le cache du navigateur pour toujours avoir la dernière version
+        const res = req.mode === "navigate" ? await fetch(req.url, { cache: "no-cache", credentials: "same-origin" }) : await fetch(req);
         if (res.ok) {
           const cache = await caches.open(CACHE);
           cache.put(req, res.clone());

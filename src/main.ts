@@ -11,6 +11,7 @@ const BASE = import.meta.env.BASE_URL;
 const VISITS_KEY = "ziyarat-visites";
 const INSTALL_KEY = "ziyarat-install-vu";
 const TOTAL = PLACES.length;
+const VERSION = "Version 4 · 9 déc.";
 
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -120,6 +121,7 @@ $("#app").innerHTML = `
     <div class="sec-h"><h2 id="nextT"></h2><a href="#lieux">Voir les ${TOTAL} lieux</a></div>
     <div id="nextList"></div>
   </div>
+  <p class="version">${VERSION}</p>
 </section>
 
 <section class="view" id="view-carte" aria-label="Carte" hidden>
@@ -131,6 +133,7 @@ $("#app").innerHTML = `
       ${(Object.keys(ZONES) as Zone[]).map((z) => `<button class="chip" data-f="${z}">${ZONES[z]}</button>`).join("")}
     </div>
   </div>
+  <div class="map-alert" id="mapAlert" hidden></div>
   <button class="locate" id="locBtn" aria-label="Me localiser" aria-pressed="false">${ico("locate")}</button>
   <div class="sheet">
     <div class="grip"></div>
@@ -233,13 +236,18 @@ const BASEMAPS: { url: string; opt: L.TileLayerOptions }[] = [
   },
 ];
 let baseIdx = 0;
+let anyTile = false;
 let baseLayer: L.TileLayer | null = null;
 function useBasemap(i: number) {
   baseIdx = i;
   if (baseLayer) map.removeLayer(baseLayer);
   let ok = 0, ko = 0;
   const layer = L.tileLayer(BASEMAPS[i].url, BASEMAPS[i].opt).addTo(map);
-  layer.on("tileload", () => ok++);
+  layer.on("tileload", () => {
+    ok++;
+    anyTile = true;
+    $("#mapAlert").hidden = true;
+  });
   layer.on("tileerror", () => {
     ko++;
     if (ok === 0 && ko >= 4 && navigator.onLine && baseIdx === i && i < BASEMAPS.length - 1) useBasemap(i + 1);
@@ -450,6 +458,15 @@ function showTab(t: Tab) {
     }
     // iOS calcule parfois la taille un peu après : on revérifie
     setTimeout(() => map.invalidateSize(), 250);
+    // Si aucun morceau de carte n'arrive, on le dit au lieu de laisser un fond vide
+    setTimeout(() => {
+      if (anyTile || tab !== "carte") return;
+      const a = $("#mapAlert");
+      a.textContent = navigator.onLine
+        ? "Le fond de carte ne se charge pas sur ce téléphone. Les lieux et l'itinéraire marchent quand même."
+        : "Pas de connexion : le fond de carte n'est visible que pour les zones déjà affichées.";
+      a.hidden = false;
+    }, 7000);
   }
 }
 function route() {
@@ -587,11 +604,11 @@ void ficheTab;
 
 if ("serviceWorker" in navigator && import.meta.env.PROD) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js").catch(() => {});
+    navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).catch(() => {});
     // Dès la 1re visite, on met en cache les fichiers déjà chargés (JS, CSS, polices) pour le mode hors ligne.
     navigator.serviceWorker.ready.then(async () => {
       try {
-        const cache = await caches.open("ziyarat-v3");
+        const cache = await caches.open("ziyarat-v4");
         const urls = performance
           .getEntriesByType("resource")
           .map((e) => e.name)
