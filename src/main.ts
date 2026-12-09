@@ -3,9 +3,11 @@ import "./style.css";
 import L from "leaflet";
 import { PLACES, ZONES, type Place, type Zone } from "./data";
 
-type View = "all" | Zone;
+type Tab = "accueil" | "carte" | "lieux";
+/** Filtre de la carte : une zone, toutes, ou « nord » (Médine + route de Badr, depuis l'accueil) */
+type Filter = "all" | "nord" | Zone;
 
-const PHOTO_BASE = import.meta.env.BASE_URL;
+const BASE = import.meta.env.BASE_URL;
 const VISITS_KEY = "ziyarat-visites";
 const INSTALL_KEY = "ziyarat-install-vu";
 const TOTAL = PLACES.length;
@@ -13,6 +15,23 @@ const TOTAL = PLACES.length;
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
+
+// ------------------------------------------------------------ Icônes (traits)
+const ICON = {
+  home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  map: '<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',
+  list: '<path d="M4 5h16M4 12h16M4 19h10"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
+  check: '<path d="M5 12l4 4L19 6"/>',
+  checkc: '<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>',
+  chev: '<path d="M9 6l6 6-6 6"/>',
+  back: '<path d="M15 6l-6 6 6 6"/>',
+  go: '<path d="M3 11l18-8-8 18-2-8z"/>',
+  pin: '<path d="M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/>',
+  locate: '<path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/>',
+};
+const ico = (k: keyof typeof ICON) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
 
 // ------------------------------------------------------------ État
 let visited: Record<string, 1> = {};
@@ -25,60 +44,25 @@ const saveVisits = () => {
   } catch {}
 };
 
-let view: View = "all";
-let query = "";
+let tab: Tab = "accueil";
+let filter: Filter = "all";
+let mapQuery = "";
+let listQuery = "";
+let selected: string | null = null;
 let current: Place | null = null;
+let ficheTab: "histoire" | "acces" = "histoire";
 let me: { lat: number; lon: number } | null = null;
 let watchId: number | null = null;
 
 const num = (p: Place) => PLACES.indexOf(p) + 1;
-const matches = (p: Place) => !query || (p.n + " " + p.area + " " + p.st.join(" ")).toLowerCase().includes(query);
-const inView = (p: Place) => view === "all" || p.zone === view;
+const has = (p: Place, q: string) => !q || (p.n + " " + p.area + " " + p.st.join(" ")).toLowerCase().includes(q);
+const inFilter = (p: Place) => filter === "all" || (filter === "nord" ? p.zone !== "mecque" : p.zone === filter);
+const filterTitle = () => (filter === "all" ? "Tous les lieux" : filter === "nord" ? "Médine et route de Badr" : ZONES[filter]);
+const zoneLabel = (z: Zone) => ZONES[z];
 
-// ------------------------------------------------------------ Squelette
-const app = $("#app");
-app.innerHTML = `
-  <header class="top"><div class="in">
-    <div><h1>Ziyarat · Médine et La Mecque</h1><p>Les lieux à visiter, leur histoire et le chemin pour y aller.</p></div>
-    <div class="prog" aria-live="polite"><span id="progTxt"></span><span class="bar"><i id="progBar"></i></span></div>
-  </div></header>
-  <div class="install" id="install" hidden></div>
-  <section class="mapband" aria-label="Carte">
-    <div class="chips" role="group" aria-label="Zone">
-      <button class="chip" data-v="all" aria-pressed="true">Tous les lieux</button>
-      ${(Object.keys(ZONES) as Zone[]).map((z) => `<button class="chip" data-v="${z}" aria-pressed="false">${ZONES[z]}</button>`).join("")}
-      <button class="chip loc" id="locBtn" aria-pressed="false">Me localiser</button>
-    </div>
-    <div class="fig"><div id="map" aria-label="Carte des lieux"></div></div>
-    <p class="note">Touche un numéro pour ouvrir la fiche. « Itinéraire » ouvre Google Maps ou Plans pour le guidage.</p>
-  </section>
-  <section class="list" aria-label="Lieux">
-    <div class="lhead"><h2 id="lt"></h2><input class="search" id="q" type="search" placeholder="Chercher un lieu, un nom…" aria-label="Chercher un lieu"></div>
-    <div class="grid" id="grid"></div>
-  </section>
-  <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sTitle">
-    <div class="sbar"><button class="btn" id="sClose">← Retour</button><button class="btn" id="sMap">Voir sur la carte</button></div>
-    <div class="shero" id="sHero"></div>
-    <div class="sbody">
-      <h2 id="sTitle"></h2>
-      <div class="ar" id="sAr" lang="ar" dir="rtl" style="text-align:left"></div>
-      <div class="where" id="sWhere"></div>
-      <div class="sacts" id="sActs"></div>
-      <div class="story" id="sStory"></div>
-      <label class="vt"><input type="checkbox" id="sVis"> J'ai visité ce lieu</label>
-      <div class="pn"><button class="btn" id="sPrev"></button><button class="btn" id="sNext"></button></div>
-    </div>
-  </div>
-  <div id="toast" role="status"></div>
-`;
-
-// ------------------------------------------------------------ Outils
-const gmap = (p: Place) => `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}`;
-const amap = (p: Place) => `https://maps.apple.com/?daddr=${p.lat},${p.lon}&q=${encodeURIComponent(p.n)}`;
-
-const NO_PHOTO = `<svg viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="400" height="300" fill="#2b3a4a"/><circle cx="310" cy="70" r="26" fill="#efe4cf" opacity=".9"/><circle cx="321" cy="62" r="24" fill="#2b3a4a"/><path d="M0 300 L0 210 L70 160 L120 185 L190 95 L260 170 L310 140 L400 205 L400 300Z" fill="#1d2833"/><path d="M190 95 L215 125 L200 128 L230 165 L190 150Z" fill="#33475a"/><ellipse cx="200" cy="168" rx="16" ry="10" fill="#0e151c"/><text x="200" y="270" text-anchor="middle" fill="#efe4cf" opacity=".8" font-family="Inter,sans-serif" font-size="15">Pas encore de photo</text></svg>`;
-const pic = (p: Place) =>
-  p.img ? `<img src="${PHOTO_BASE}${p.img}" alt="${esc(p.cap || p.n)}" loading="lazy">` : NO_PHOTO;
+const NO_PHOTO = `<svg viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="400" height="300" fill="#2b3a4a"/><circle cx="310" cy="70" r="26" fill="#efe4cf" opacity=".9"/><circle cx="321" cy="62" r="24" fill="#2b3a4a"/><path d="M0 300 L0 210 L70 160 L120 185 L190 95 L260 170 L310 140 L400 205 L400 300Z" fill="#1d2833"/><path d="M190 95 L215 125 L200 128 L230 165 L190 150Z" fill="#33475a"/><ellipse cx="200" cy="168" rx="16" ry="10" fill="#0e151c"/><text x="200" y="262" text-anchor="middle" fill="#efe4cf" opacity=".85" font-family="Inter,sans-serif" font-size="16">Pas encore de photo</text></svg>`;
+const pic = (p: Place, lazy = true) =>
+  p.img ? `<img src="${BASE}${p.img}" alt="${esc(p.cap || p.n)}"${lazy ? ' loading="lazy"' : ""}>` : NO_PHOTO;
 
 function km(a: { lat: number; lon: number }, b: { lat: number; lon: number }) {
   const R = 6371, rad = Math.PI / 180;
@@ -86,10 +70,16 @@ function km(a: { lat: number; lon: number }, b: { lat: number; lon: number }) {
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLon / 2) ** 2;
   return 2 * R * Math.asin(Math.sqrt(h));
 }
-const distTxt = (p: Place) => {
+const dist = (p: Place) => {
   if (!me) return "";
   const d = km(me, p);
   return d < 1 ? `à ${Math.round(d * 1000)} m` : `à ${d < 10 ? d.toFixed(1).replace(".", ",") : Math.round(d)} km`;
+};
+const subLine = (p: Place) => {
+  const parts = [zoneLabel(p.zone)];
+  const d = dist(p);
+  if (d) parts.push(d);
+  return esc(parts.join(" · ")) + (visited[p.id] ? ' · <span class="ok">visité</span>' : "");
 };
 
 let toastTimer = 0;
@@ -98,11 +88,133 @@ function toast(t: string) {
   e.textContent = t;
   e.classList.add("on");
   clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => e.classList.remove("on"), 2000);
+  toastTimer = window.setTimeout(() => e.classList.remove("on"), 2200);
+}
+
+// ------------------------------------------------------------ Squelette
+const zonePhoto = (id: string) => BASE + PLACES.find((p) => p.id === id)!.img;
+const nordCount = PLACES.filter((p) => p.zone !== "mecque").length;
+const mecqueCount = PLACES.filter((p) => p.zone === "mecque").length;
+
+$("#app").innerHTML = `
+<section class="view" id="view-accueil" aria-label="Accueil">
+  <div class="hero">
+    <img src="${zonePhoto("hira")}" alt="Vue de La Mecque depuis la grotte Hira">
+    <div class="hero-top"><span class="pill-dark">Guide de ziyarat</span><button class="round" id="homeSearch" aria-label="Rechercher un lieu">${ico("search")}</button></div>
+    <div class="hero-txt"><h1>Médine &amp; La Mecque</h1><p>${TOTAL} lieux, leur histoire et le chemin pour y aller</p></div>
+  </div>
+  <div class="sec"><div class="progress">
+    <div class="ic">${ico("check")}</div>
+    <div style="flex:1"><div class="row"><span>Votre parcours</span><b id="progN"></b></div><div class="track"><i id="progBar"></i></div></div>
+  </div></div>
+  <div class="sec" id="installSec" hidden></div>
+  <div class="sec">
+    <div class="sec-h"><h2>Zones</h2></div>
+    <div class="zones">
+      <button class="zone" data-zone="nord"><img src="${zonePhoto("hamza")}" alt=""><span><b>Médine</b><small>${nordCount} lieux · route de Badr</small></span></button>
+      <button class="zone" data-zone="mecque"><img src="${zonePhoto("houdaybiyyah")}" alt=""><span><b>La Mecque</b><small>${mecqueCount} lieux</small></span></button>
+    </div>
+  </div>
+  <div class="sec">
+    <div class="sec-h"><h2 id="nextT"></h2><a href="#lieux">Voir les ${TOTAL} lieux</a></div>
+    <div id="nextList"></div>
+  </div>
+</section>
+
+<section class="view" id="view-carte" aria-label="Carte" hidden>
+  <div id="map"></div>
+  <div class="map-top">
+    <label class="search">${ico("search")}<input id="mapQ" type="search" placeholder="Chercher un lieu" aria-label="Chercher un lieu sur la carte"></label>
+    <div class="chips" role="group" aria-label="Zone">
+      <button class="chip" data-f="all">Tous</button>
+      ${(Object.keys(ZONES) as Zone[]).map((z) => `<button class="chip" data-f="${z}">${ZONES[z]}</button>`).join("")}
+    </div>
+  </div>
+  <button class="locate" id="locBtn" aria-label="Me localiser" aria-pressed="false">${ico("locate")}</button>
+  <div class="sheet">
+    <div class="grip"></div>
+    <div class="sheet-h"><h2 id="sheetT"></h2><span id="sheetN"></span></div>
+    <div class="cards" id="cards"></div>
+  </div>
+</section>
+
+<section class="view" id="view-lieux" aria-label="Lieux" hidden>
+  <div class="list-head">
+    <h1>Les ${TOTAL} lieux</h1>
+    <label class="search">${ico("search")}<input id="listQ" type="search" placeholder="Chercher un lieu, un nom…" aria-label="Chercher un lieu"></label>
+  </div>
+  <div class="sec" id="lieuxList" style="padding-top:0"></div>
+</section>
+
+<nav class="tabs" aria-label="Navigation">
+  <a href="#accueil" data-tab="accueil">${ico("home")}Accueil</a>
+  <a href="#carte" data-tab="carte">${ico("map")}Carte</a>
+  <a href="#lieux" data-tab="lieux">${ico("list")}Lieux</a>
+</nav>
+
+<article class="fiche" id="fiche" role="dialog" aria-modal="true" aria-labelledby="fTitle">
+  <div class="f-photo" id="fPhoto"></div>
+  <div class="f-body">
+    <div class="f-tags"><span class="tag" id="fZone"></span><small id="fNum"></small></div>
+    <div class="f-title"><h1 id="fTitle"></h1><span class="ar" id="fAr" lang="ar" dir="rtl"></span></div>
+    <div class="f-meta" id="fMeta"></div>
+    <div class="f-acts">
+      <a class="go" id="fGo" target="_blank" rel="noopener">${ico("go")}Y aller</a>
+      <button class="visit" id="fVisit" aria-pressed="false">${ico("checkc")}<span>Visité</span></button>
+    </div>
+    <div class="seg" role="tablist" aria-label="Contenu">
+      <button role="tab" id="segH" aria-selected="true">Histoire</button>
+      <button role="tab" id="segA" aria-selected="false">Accès et GPS</button>
+    </div>
+    <div class="story" id="fStory" role="tabpanel"></div>
+    <div class="acces" id="fAcces" role="tabpanel" hidden></div>
+    <div class="f-nav"><button id="fPrev"></button><button id="fNext"></button></div>
+  </div>
+</article>
+<div id="toast" role="status"></div>
+`;
+
+// ------------------------------------------------------------ Lignes de lieux (accueil + liste)
+const rowHtml = (p: Place) => `
+  <button class="row-lieu${visited[p.id] ? " vis" : ""}" data-open="${p.id}">
+    <span class="thumb">${pic(p)}<span class="n">${num(p)}</span></span>
+    <span class="t"><b>${esc(p.n)}</b><small>${subLine(p)}</small></span>
+    <span class="ar" lang="ar">${p.ar}</span>
+    ${ico("chev")}
+  </button>`;
+
+function renderHome() {
+  const n = PLACES.filter((p) => visited[p.id]).length;
+  $("#progN").textContent = `${n} / ${TOTAL}`;
+  $("#progBar").style.width = `${(n / TOTAL) * 100}%`;
+  let picks: Place[];
+  if (me) {
+    $("#nextT").textContent = "Le plus proche";
+    picks = [...PLACES].sort((a, b) => km(me!, a) - km(me!, b)).slice(0, 2);
+  } else {
+    const todo = PLACES.filter((p) => !visited[p.id]);
+    $("#nextT").textContent = todo.length ? "À voir ensuite" : "Parcours terminé";
+    picks = (todo.length ? todo : PLACES).slice(0, 2);
+  }
+  $("#nextList").innerHTML = picks.map(rowHtml).join("");
+}
+
+function renderList() {
+  const groups: { t: string; items: Place[] }[] = [
+    { t: "Médine", items: PLACES.filter((p) => p.zone === "medine") },
+    { t: "Route de Badr", items: PLACES.filter((p) => p.zone === "badr") },
+    { t: "La Mecque", items: PLACES.filter((p) => p.zone === "mecque") },
+  ].map((g) => ({ ...g, items: g.items.filter((p) => has(p, listQuery)) }));
+  const html = groups
+    .filter((g) => g.items.length)
+    .map((g) => `<div class="group-t">${g.t}</div>${g.items.map(rowHtml).join("")}`)
+    .join("");
+  $("#lieuxList").innerHTML = html || `<div class="empty">Aucun lieu ne correspond à « ${esc(listQuery)} ».</div>`;
 }
 
 // ------------------------------------------------------------ Carte
-const map = L.map("map", { zoomControl: true, attributionControl: true, tap: true } as L.MapOptions);
+const map = L.map("map", { zoomControl: false, attributionControl: false });
+L.control.attribution({ position: "topright", prefix: false }).addTo(map);
 L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
   maxZoom: 19,
   attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
@@ -110,37 +222,85 @@ L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
 
 const markers = new Map<string, L.Marker>();
 function pinIcon(p: Place) {
-  const cls = ["pin", p.side, visited[p.id] ? "vis" : "", matches(p) ? "" : "dim"].join(" ");
-  const html = `<div class="${cls}"><b>${num(p)}</b><span>${esc(p.n)}</span></div>`;
-  // Le point (b) doit tomber pile sur la coordonnée : on ancre au centre du rond.
-  const w = 30 + 6 + p.n.length * 7.6;
-  const ax = (p.side === "l" ? w - 15 : 15) - (p.dx || 0);
-  return L.divIcon({ html, className: "", iconSize: [w, 30], iconAnchor: [ax, 15 - (p.dy || 0)] });
+  const cls = ["pin", visited[p.id] ? "vis" : "", selected === p.id ? "sel" : "", inFilter(p) && has(p, mapQuery) ? "" : "dim"].join(" ");
+  const w = 34 + 12 + p.n.length * 8;
+  return L.divIcon({
+    html: `<div class="${cls}"><b>${num(p)}</b><span>${esc(p.n)}</span></div>`,
+    className: "",
+    iconSize: [w, 34],
+    iconAnchor: [17 - (p.dx || 0), 17 - (p.dy || 0)],
+  });
 }
 for (const p of PLACES) {
-  const m = L.marker([p.lat, p.lon], { icon: pinIcon(p), title: p.n, keyboard: true, riseOnHover: true }).addTo(map);
-  m.on("click", () => openPlace(p.id));
+  const m = L.marker([p.lat, p.lon], { icon: pinIcon(p), title: p.n, keyboard: true }).addTo(map);
+  m.on("click", () => selectPlace(p.id, true));
   markers.set(p.id, m);
 }
-const refreshPins = () => PLACES.forEach((p) => markers.get(p.id)!.setIcon(pinIcon(p)));
+const refreshPins = () =>
+  PLACES.forEach((p) => {
+    const m = markers.get(p.id)!;
+    m.setIcon(pinIcon(p));
+    m.setZIndexOffset(selected === p.id ? 1000 : 0);
+  });
 
-function fitView(animate = true) {
-  const pts = PLACES.filter(inView).map((p) => L.latLng(p.lat, p.lon));
-  if (view === "medine") {
-    // Un seul lieu à Médine : on cadre aussi la Mosquée du Prophète pour se repérer.
-    pts.push(L.latLng(24.4672, 39.6112));
-  }
-  map.fitBounds(L.latLngBounds(pts), { padding: [Math.min(140, map.getSize().x * 0.3), 50], maxZoom: 15, animate });
+/** Marge du bas = hauteur du panneau, pour que les points ne passent pas dessous */
+function fitFilter(animate = true) {
+  const pts = PLACES.filter(inFilter).map((p) => L.latLng(p.lat, p.lon));
+  if (filter === "medine") pts.push(L.latLng(24.4672, 39.6112)); // Mosquée du Prophète, pour se repérer
+  map.fitBounds(L.latLngBounds(pts), { paddingTopLeft: [40, 150], paddingBottomRight: [40, 270], maxZoom: 15, animate });
+}
+
+function renderSheet() {
+  const list = PLACES.filter((p) => inFilter(p) && has(p, mapQuery));
+  $("#sheetT").textContent = filterTitle();
+  $("#sheetN").textContent = `${list.length} ${list.length > 1 ? "lieux" : "lieu"}`;
+  $("#cards").innerHTML = list.length
+    ? list
+        .map(
+          (p) => `<button class="mcard${selected === p.id ? " sel" : ""}${visited[p.id] ? " vis" : ""}" data-card="${p.id}">
+        <div class="ph">${pic(p)}</div>
+        <div class="nm"><i>${num(p)}</i><b>${esc(p.n)}</b></div>
+        <small>${subLine(p)}</small></button>`
+        )
+        .join("")
+    : `<div class="empty" style="padding:20px 0;width:100%">Aucun lieu trouvé.</div>`;
+  document.querySelectorAll<HTMLButtonElement>(".chip").forEach((c) => c.setAttribute("aria-pressed", String(c.dataset.f === filter)));
+}
+
+function setFilter(f: Filter, animate = true) {
+  filter = f;
+  selected = null;
+  refreshPins();
+  renderSheet();
+  fitFilter(animate);
+}
+
+function selectPlace(id: string, fromMap = false) {
+  if (selected === id && fromMap) return openPlace(id);
+  selected = id;
+  const p = PLACES.find((x) => x.id === id)!;
+  if (!inFilter(p)) filter = "all";
+  refreshPins();
+  renderSheet();
+  const card = document.querySelector<HTMLElement>(`[data-card="${id}"]`);
+  card?.scrollIntoView({ behavior: "smooth", inline: "start", block: "nearest" });
+  if (!fromMap) map.panTo([p.lat, p.lon]);
 }
 
 let meMarker: L.Marker | null = null;
 function setMe(lat: number, lon: number) {
   me = { lat, lon };
   if (!meMarker) {
-    meMarker = L.marker([lat, lon], { icon: L.divIcon({ html: '<div class="me"></div>', className: "", iconSize: [18, 18], iconAnchor: [9, 9] }), interactive: false, zIndexOffset: 1000 }).addTo(map);
+    meMarker = L.marker([lat, lon], {
+      icon: L.divIcon({ html: '<div class="me"></div>', className: "", iconSize: [18, 18], iconAnchor: [9, 9] }),
+      interactive: false,
+      zIndexOffset: 2000,
+    }).addTo(map);
   } else meMarker.setLatLng([lat, lon]);
+  renderSheet();
+  renderHome();
   renderList();
-  if (current) fillWhere(current);
+  if (current) fillFiche(current);
 }
 function toggleLocate() {
   const btn = $("#locBtn");
@@ -151,6 +311,8 @@ function toggleLocate() {
     meMarker?.remove();
     meMarker = null;
     btn.setAttribute("aria-pressed", "false");
+    renderSheet();
+    renderHome();
     renderList();
     return;
   }
@@ -175,161 +337,223 @@ function toggleLocate() {
   );
 }
 
-// ------------------------------------------------------------ Liste
-function renderList() {
-  const list = PLACES.filter((p) => inView(p) && matches(p));
-  $("#lt").textContent = view === "all" ? `Les ${TOTAL} lieux` : `${ZONES[view]} · ${list.length} ${list.length > 1 ? "lieux" : "lieu"}`;
-  $("#grid").innerHTML = list.length
-    ? list
-        .map(
-          (p) => `<article class="card${visited[p.id] ? " vis" : ""}">
-      <div class="ph">${pic(p)}<span class="num">${num(p)}</span>${visited[p.id] ? '<span class="tag">Visité</span>' : ""}</div>
-      <div class="cb"><h3>${esc(p.n)}</h3><div class="ar" lang="ar">${p.ar}</div>${me ? `<div class="dist">${distTxt(p)}</div>` : ""}
-        <p>${esc(p.st[0])}</p>
-        <div class="acts"><button class="btn pri" data-open="${p.id}">Lire l'histoire</button><a class="btn" href="${gmap(p)}" target="_blank" rel="noopener">Itinéraire</a></div>
-      </div></article>`
-        )
-        .join("")
-    : `<div class="empty">Aucun lieu ne correspond à « ${esc(query)} ».</div>`;
-}
-
-function renderProgress() {
-  const n = PLACES.filter((p) => visited[p.id]).length;
-  $("#progTxt").textContent = `${n} ${n > 1 ? "lieux visités" : "lieu visité"} sur ${TOTAL}`;
-  $("#progBar").style.width = `${(n / TOTAL) * 100}%`;
-}
-
-function setView(v: View, animate = true) {
-  view = v;
-  document.querySelectorAll<HTMLButtonElement>(".chip[data-v]").forEach((c) => c.setAttribute("aria-pressed", String(c.dataset.v === v)));
-  fitView(animate);
-  renderList();
-}
-
 // ------------------------------------------------------------ Fiche
-let lastFocus: HTMLElement | null = null;
-function fillWhere(p: Place) {
-  const d = distTxt(p);
-  $("#sWhere").innerHTML = `<span><b>${esc(p.area)}</b></span><span>GPS <b>${p.lat.toFixed(4)}, ${p.lon.toFixed(4)}</b>${p.approx ? " (approximatif)" : ""}</span>${d ? `<span class="dist">${d}</span>` : ""}`;
+const gmap = (p: Place) => `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}`;
+const amap = (p: Place) => `https://maps.apple.com/?daddr=${p.lat},${p.lon}&q=${encodeURIComponent(p.n)}`;
+
+function fillFiche(p: Place) {
+  const d = dist(p);
+  $("#fMeta").innerHTML = `${d ? `<span>${ico("pin")}${d}</span>` : ""}<span>${esc(p.area)}</span>`;
+  const v = !!visited[p.id];
+  const b = $("#fVisit");
+  b.setAttribute("aria-pressed", String(v));
+  b.querySelector("span")!.textContent = v ? "Visité" : "À visiter";
 }
+
+function showFicheTab(t: "histoire" | "acces") {
+  ficheTab = t;
+  $("#segH").setAttribute("aria-selected", String(t === "histoire"));
+  $("#segA").setAttribute("aria-selected", String(t === "acces"));
+  $("#fStory").hidden = t !== "histoire";
+  $("#fAcces").hidden = t !== "acces";
+}
+
 function openPlace(id: string, push = true) {
   const p = PLACES.find((x) => x.id === id);
   if (!p) return;
   current = p;
-  if (!lastFocus) lastFocus = document.activeElement as HTMLElement;
-  $("#sHero").innerHTML = pic(p);
-  $("#sTitle").textContent = `${num(p)}. ${p.n}`;
-  $("#sAr").textContent = p.ar;
-  fillWhere(p);
-  $("#sActs").innerHTML = `<a class="btn pri" href="${gmap(p)}" target="_blank" rel="noopener">Itinéraire Google Maps</a><a class="btn" href="${amap(p)}" target="_blank" rel="noopener">Ouvrir dans Plans</a><button class="btn" id="cp">Copier les coordonnées</button>`;
-  $("#sStory").innerHTML = p.st.map((t) => `<p>${esc(t)}</p>`).join("");
-  $<HTMLInputElement>("#sVis").checked = !!visited[p.id];
+  $("#fPhoto").innerHTML = `${pic(p, false)}<div class="f-top"><button class="round" id="fBack" aria-label="Retour">${ico("back")}</button>${p.cap ? `<span class="pill-dark">${esc(p.cap)}</span>` : ""}</div>`;
+  $("#fBack").addEventListener("click", closeFromUser);
+  $("#fZone").textContent = zoneLabel(p.zone);
+  $("#fNum").textContent = `Lieu ${num(p)} sur ${TOTAL}`;
+  $("#fTitle").textContent = p.n;
+  $("#fAr").textContent = p.ar;
+  ($("#fGo") as HTMLAnchorElement).href = gmap(p);
+  fillFiche(p);
+  $("#fStory").innerHTML = p.st.map((t) => `<p>${esc(t)}</p>`).join("");
+  $("#fAcces").innerHTML = `
+    <dl><dt>Lieu</dt><dd>${esc(p.area)}</dd><dt>GPS</dt><dd>${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}</dd></dl>
+    ${p.approx ? '<p class="warn">Position approximative : à vérifier sur place.</p>' : ""}
+    <a class="btn2" href="${gmap(p)}" target="_blank" rel="noopener">${ico("go")}Itinéraire Google Maps</a>
+    <a class="btn2" href="${amap(p)}" target="_blank" rel="noopener">${ico("map")}Ouvrir dans Plans</a>
+    <button class="btn2" id="fCopy">${ico("copy")}Copier les coordonnées</button>
+    <button class="btn2" id="fOnMap">${ico("pin")}Voir sur la carte de l'appli</button>`;
+  showFicheTab("histoire");
   const i = PLACES.indexOf(p), prev = PLACES[(i + TOTAL - 1) % TOTAL], next = PLACES[(i + 1) % TOTAL];
-  const bp = $("#sPrev"), bn = $("#sNext");
-  bp.textContent = `← ${prev.n}`; bp.dataset.go = prev.id;
-  bn.textContent = `${next.n} →`; bn.dataset.go = next.id;
-  const sh = $("#sheet");
-  sh.classList.add("open");
-  sh.scrollTop = 0;
-  document.body.style.overflow = "hidden";
-  $("#sClose").focus({ preventScroll: true });
-  if (push && location.hash !== "#" + id) location.hash = id;
+  const bp = $("#fPrev"), bn = $("#fNext");
+  bp.textContent = `← ${prev.n}`;
+  bp.dataset.go = prev.id;
+  bn.textContent = `${next.n} →`;
+  bn.dataset.go = next.id;
+  const f = $("#fiche");
+  f.classList.add("open");
+  f.scrollTop = 0;
+  if (push && location.hash !== "#" + id) {
+    pushed = true;
+    location.hash = id;
+  }
+}
+/** Retour : on revient dans l'historique si la fiche a été ouverte depuis l'appli, sinon vers l'onglet en cours */
+let pushed = false;
+function closeFromUser() {
+  if (pushed) {
+    pushed = false;
+    history.back();
+  } else location.hash = tab;
 }
 function closePlace() {
-  $("#sheet").classList.remove("open");
-  document.body.style.overflow = "";
+  $("#fiche").classList.remove("open");
   current = null;
-  if (location.hash) history.replaceState(null, "", location.pathname + location.search);
-  lastFocus?.focus?.({ preventScroll: true });
-  lastFocus = null;
 }
 
+// ------------------------------------------------------------ Navigation (hash)
+let mapReady = false;
+function showTab(t: Tab) {
+  tab = t;
+  (["accueil", "carte", "lieux"] as Tab[]).forEach((k) => ($(`#view-${k}`).hidden = k !== t));
+  document.querySelectorAll<HTMLAnchorElement>(".tabs a").forEach((a) =>
+    a.dataset.tab === t ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")
+  );
+  if (t === "carte") {
+    map.invalidateSize();
+    if (!mapReady) {
+      mapReady = true;
+      fitFilter(false);
+    }
+  }
+}
+function route() {
+  const h = location.hash.slice(1);
+  if (h === "accueil" || h === "carte" || h === "lieux") {
+    closePlace();
+    showTab(h);
+  } else if (h && PLACES.some((p) => p.id === h)) {
+    openPlace(h, false);
+  } else {
+    closePlace();
+    showTab(tab);
+  }
+}
+window.addEventListener("hashchange", route);
+
 // ------------------------------------------------------------ Installation sur l'écran d'accueil
-let deferredPrompt: (Event & { prompt: () => Promise<void> }) | null = null;
-const standalone = matchMedia("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone;
+const standalone =
+  matchMedia("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone;
 function showInstall(html: string) {
   try {
     if (localStorage.getItem(INSTALL_KEY)) return;
   } catch {}
-  const box = $("#install");
-  box.innerHTML = `<div class="box"><p>${html}</p><button class="x" aria-label="Fermer">×</button></div>`;
-  box.hidden = false;
-  box.querySelector(".x")!.addEventListener("click", () => {
-    box.hidden = true;
-    try { localStorage.setItem(INSTALL_KEY, "1"); } catch {}
+  const sec = $("#installSec");
+  sec.innerHTML = `<div class="install"><p>${html}</p><button class="x" aria-label="Fermer">×</button></div>`;
+  sec.hidden = false;
+  sec.querySelector(".x")!.addEventListener("click", () => {
+    sec.hidden = true;
+    try {
+      localStorage.setItem(INSTALL_KEY, "1");
+    } catch {}
   });
 }
 if (!standalone) {
   if (/iphone|ipad|ipod/i.test(navigator.userAgent)) {
-    showInstall("Pour l'avoir comme une appli : touche <b>Partager</b> puis <b>Sur l'écran d'accueil</b>. Elle marchera aussi sans connexion.");
+    showInstall("Pour l'avoir comme une appli : <b>Partager</b> puis <b>Sur l'écran d'accueil</b>. Elle marchera aussi sans connexion.");
   }
   window.addEventListener("beforeinstallprompt", (e) => {
     e.preventDefault();
-    deferredPrompt = e as typeof deferredPrompt;
-    showInstall('Installe le guide sur ton téléphone pour l\'ouvrir même sans connexion. <button class="btn pri" id="instBtn" style="margin-left:6px;min-height:36px">Installer</button>');
-    $("#instBtn")?.addEventListener("click", async () => {
-      await deferredPrompt?.prompt();
-      deferredPrompt = null;
-      $("#install").hidden = true;
+    const prompt = e as Event & { prompt: () => Promise<void> };
+    showInstall('Installe le guide pour l\'ouvrir même sans connexion. <button class="chip" id="instBtn" style="background:var(--green);color:#fff;margin-left:4px">Installer</button>');
+    $("#instBtn").addEventListener("click", async () => {
+      await prompt.prompt();
+      $("#installSec").hidden = true;
     });
   });
 }
 
 // ------------------------------------------------------------ Événements
-document.querySelectorAll<HTMLButtonElement>(".chip[data-v]").forEach((c) => c.addEventListener("click", () => setView(c.dataset.v as View)));
-$("#locBtn").addEventListener("click", toggleLocate);
-$("#grid").addEventListener("click", (e) => {
-  const b = (e.target as HTMLElement).closest<HTMLElement>("[data-open]");
-  if (b) openPlace(b.dataset.open!);
+document.addEventListener("click", (e) => {
+  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-open]");
+  if (el) openPlace(el.dataset.open!);
 });
-$<HTMLInputElement>("#q").addEventListener("input", (e) => {
-  query = (e.target as HTMLInputElement).value.trim().toLowerCase();
-  refreshPins();
-  renderList();
+document.querySelectorAll<HTMLButtonElement>(".zone").forEach((z) =>
+  z.addEventListener("click", () => {
+    setFilter(z.dataset.zone as Filter, false);
+    location.hash = "carte";
+  })
+);
+$("#homeSearch").addEventListener("click", () => {
+  location.hash = "lieux";
+  setTimeout(() => $<HTMLInputElement>("#listQ").focus(), 50);
 });
-$("#sClose").addEventListener("click", closePlace);
-$("#sMap").addEventListener("click", () => {
-  const p = current!;
-  closePlace();
-  setView(p.zone, false);
-  map.setView([p.lat, p.lon], Math.max(map.getZoom(), 14));
-  $(".fig").scrollIntoView({ behavior: "smooth", block: "center" });
-});
-$("#sPrev").addEventListener("click", (e) => openPlace((e.currentTarget as HTMLElement).dataset.go!));
-$("#sNext").addEventListener("click", (e) => openPlace((e.currentTarget as HTMLElement).dataset.go!));
-$("#sActs").addEventListener("click", async (e) => {
-  if ((e.target as HTMLElement).id !== "cp" || !current) return;
-  const t = `${current.lat.toFixed(5)}, ${current.lon.toFixed(5)}`;
-  try {
-    await navigator.clipboard.writeText(t);
-    toast(`Coordonnées copiées : ${t}`);
-  } catch {
-    toast(t);
+document.querySelectorAll<HTMLButtonElement>(".chip[data-f]").forEach((c) => c.addEventListener("click", () => setFilter(c.dataset.f as Filter)));
+$("#cards").addEventListener("click", (e) => {
+  const c = (e.target as HTMLElement).closest<HTMLElement>("[data-card]");
+  if (!c) return;
+  if (selected === c.dataset.card) openPlace(c.dataset.card!);
+  else {
+    selectPlace(c.dataset.card!);
+    openPlace(c.dataset.card!);
   }
 });
-$<HTMLInputElement>("#sVis").addEventListener("change", (e) => {
-  if (!current) return;
-  if ((e.target as HTMLInputElement).checked) visited[current.id] = 1;
-  else delete visited[current.id];
-  saveVisits();
-  renderProgress();
+$("#locBtn").addEventListener("click", toggleLocate);
+$<HTMLInputElement>("#mapQ").addEventListener("input", (e) => {
+  mapQuery = (e.target as HTMLInputElement).value.trim().toLowerCase();
   refreshPins();
+  renderSheet();
+});
+$<HTMLInputElement>("#listQ").addEventListener("input", (e) => {
+  listQuery = (e.target as HTMLInputElement).value.trim().toLowerCase();
   renderList();
 });
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && current) closePlace();
+$("#segH").addEventListener("click", () => showFicheTab("histoire"));
+$("#segA").addEventListener("click", () => showFicheTab("acces"));
+$("#fVisit").addEventListener("click", () => {
+  if (!current) return;
+  if (visited[current.id]) delete visited[current.id];
+  else {
+    visited[current.id] = 1;
+    toast("Ajouté à votre parcours");
+  }
+  saveVisits();
+  fillFiche(current);
+  renderHome();
+  renderList();
+  renderSheet();
+  refreshPins();
 });
-window.addEventListener("hashchange", () => {
-  const h = location.hash.slice(1);
-  if (h && PLACES.some((p) => p.id === h)) openPlace(h, false);
-  else if (current) closePlace();
+$("#fPrev").addEventListener("click", (e) => openPlace((e.currentTarget as HTMLElement).dataset.go!));
+$("#fNext").addEventListener("click", (e) => openPlace((e.currentTarget as HTMLElement).dataset.go!));
+$("#fAcces").addEventListener("click", async (e) => {
+  const t = (e.target as HTMLElement).closest("button");
+  if (!t || !current) return;
+  if (t.id === "fCopy") {
+    const txt = `${current.lat.toFixed(5)}, ${current.lon.toFixed(5)}`;
+    try {
+      await navigator.clipboard.writeText(txt);
+      toast(`Coordonnées copiées : ${txt}`);
+    } catch {
+      toast(txt);
+    }
+  } else if (t.id === "fOnMap") {
+    const p = current;
+    filter = p.zone;
+    location.hash = "carte";
+    setTimeout(() => {
+      selected = p.id;
+      refreshPins();
+      renderSheet();
+      map.setView([p.lat, p.lon], 14);
+    }, 60);
+  }
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && current) closeFromUser();
 });
 
 // ------------------------------------------------------------ Démarrage
-setView("all", false);
-renderProgress();
-const h0 = location.hash.slice(1);
-if (h0 && PLACES.some((p) => p.id === h0)) openPlace(h0, false);
+renderHome();
+renderList();
+renderSheet();
+route();
+void ficheTab;
 
 if ("serviceWorker" in navigator && import.meta.env.PROD) {
   window.addEventListener("load", () => {
@@ -337,7 +561,7 @@ if ("serviceWorker" in navigator && import.meta.env.PROD) {
     // Dès la 1re visite, on met en cache les fichiers déjà chargés (JS, CSS, polices) pour le mode hors ligne.
     navigator.serviceWorker.ready.then(async () => {
       try {
-        const cache = await caches.open("ziyarat-v1");
+        const cache = await caches.open("ziyarat-v2");
         const urls = performance
           .getEntriesByType("resource")
           .map((e) => e.name)
