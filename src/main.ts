@@ -53,6 +53,7 @@ let current: Place | null = null;
 let ficheTab: "histoire" | "acces" = "histoire";
 let me: { lat: number; lon: number } | null = null;
 let watchId: number | null = null;
+let mapReady = false;
 
 const num = (p: Place) => PLACES.indexOf(p) + 1;
 const has = (p: Place, q: string) => !q || (p.n + " " + p.area + " " + p.st.join(" ")).toLowerCase().includes(q);
@@ -215,10 +216,37 @@ function renderList() {
 // ------------------------------------------------------------ Carte
 const map = L.map("map", { zoomControl: false, attributionControl: false });
 L.control.attribution({ position: "topright", prefix: false }).addTo(map);
-L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-  maxZoom: 19,
-  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-}).addTo(map);
+// Fonds de carte : CARTO Voyager (sobre et lisible). Si ses morceaux ne chargent pas sur le téléphone,
+// on bascule tout seul sur Esri, puis sur OpenStreetMap.
+const BASEMAPS: { url: string; opt: L.TileLayerOptions }[] = [
+  {
+    url: "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
+    opt: { subdomains: "abcd", maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>' },
+  },
+  {
+    url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
+    opt: { maxZoom: 19, attribution: "Fond de carte &copy; Esri" },
+  },
+  {
+    url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+    opt: { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' },
+  },
+];
+let baseIdx = 0;
+let baseLayer: L.TileLayer | null = null;
+function useBasemap(i: number) {
+  baseIdx = i;
+  if (baseLayer) map.removeLayer(baseLayer);
+  let ok = 0, ko = 0;
+  const layer = L.tileLayer(BASEMAPS[i].url, BASEMAPS[i].opt).addTo(map);
+  layer.on("tileload", () => ok++);
+  layer.on("tileerror", () => {
+    ko++;
+    if (ok === 0 && ko >= 4 && navigator.onLine && baseIdx === i && i < BASEMAPS.length - 1) useBasemap(i + 1);
+  });
+  baseLayer = layer;
+}
+useBasemap(0);
 
 const markers = new Map<string, L.Marker>();
 function pinIcon(p: Place) {
@@ -272,7 +300,8 @@ function setFilter(f: Filter, animate = true) {
   selected = null;
   refreshPins();
   renderSheet();
-  fitFilter(animate);
+  if (tab === "carte") fitFilter(animate);
+  else mapReady = false; // on cadrera quand la carte sera visible
 }
 
 function selectPlace(id: string, fromMap = false) {
@@ -407,7 +436,6 @@ function closePlace() {
 }
 
 // ------------------------------------------------------------ Navigation (hash)
-let mapReady = false;
 function showTab(t: Tab) {
   tab = t;
   (["accueil", "carte", "lieux"] as Tab[]).forEach((k) => ($(`#view-${k}`).hidden = k !== t));
@@ -420,6 +448,8 @@ function showTab(t: Tab) {
       mapReady = true;
       fitFilter(false);
     }
+    // iOS calcule parfois la taille un peu après : on revérifie
+    setTimeout(() => map.invalidateSize(), 250);
   }
 }
 function route() {
@@ -561,7 +591,7 @@ if ("serviceWorker" in navigator && import.meta.env.PROD) {
     // Dès la 1re visite, on met en cache les fichiers déjà chargés (JS, CSS, polices) pour le mode hors ligne.
     navigator.serviceWorker.ready.then(async () => {
       try {
-        const cache = await caches.open("ziyarat-v2");
+        const cache = await caches.open("ziyarat-v3");
         const urls = performance
           .getEntriesByType("resource")
           .map((e) => e.name)
