@@ -11,7 +11,7 @@ const BASE = import.meta.env.BASE_URL;
 const VISITS_KEY = "ziyarat-visites";
 const INSTALL_KEY = "ziyarat-install-vu";
 const TOTAL = PLACES.length;
-const VERSION = "Version 5 · 9 déc.";
+const VERSION = "Version 6 · 9 déc.";
 
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -227,22 +227,48 @@ const BASEMAPS: { url: string; opt: L.TileLayerOptions }[] = [
   { url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png", opt: { maxZoom: 19, attribution: OSM_ATTR } },
   { url: "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", opt: { subdomains: "abc", maxZoom: 17, attribution: OSM_ATTR + ", OpenTopoMap" } },
 ];
+/** Met de côté les morceaux de carte affichés, pour les revoir sans réseau (le service worker les sert hors ligne) */
+const TILE_CACHE = "ziyarat-tuiles-v4";
+const tileQueue: string[] = [];
+let tileBusy = false, tilesKept = 0;
+function keepTile(url: string) {
+  if (!("caches" in window) || !url.startsWith("https://")) return;
+  tileQueue.push(url);
+  if (tileBusy) return;
+  tileBusy = true;
+  (async () => {
+    try {
+      const cache = await caches.open(TILE_CACHE);
+      while (tileQueue.length) {
+        const u = tileQueue.shift()!;
+        if (await cache.match(u)) continue;
+        try {
+          cache.put(u, await fetch(u, { mode: "no-cors" }));
+          if (++tilesKept % 200 === 0) navigator.serviceWorker?.controller?.postMessage("trim-tiles");
+        } catch {}
+      }
+    } catch {}
+    tileBusy = false;
+  })();
+}
 let baseIdx = 0;
 let anyTile = false;
 let baseLayer: L.TileLayer | null = null;
 function useBasemap(i: number) {
   baseIdx = i;
   if (baseLayer) map.removeLayer(baseLayer);
-  let ok = 0, ko = 0;
+  let fails = 0; // erreurs d'affilée
   const layer = L.tileLayer(BASEMAPS[i].url, BASEMAPS[i].opt).addTo(map);
-  layer.on("tileload", () => {
-    ok++;
+  layer.on("tileload", (e: L.TileEvent) => {
+    fails = 0;
     anyTile = true;
     $("#mapAlert").hidden = true;
+    keepTile((e.tile as HTMLImageElement).src);
   });
   layer.on("tileerror", () => {
-    ko++;
-    if (ok === 0 && ko >= 4 && navigator.onLine && baseIdx === i && i < BASEMAPS.length - 1) useBasemap(i + 1);
+    fails++;
+    // Le serveur ne répond plus (en panne ou il nous bloque) : on passe au suivant, et on boucle
+    if (fails >= 6 && navigator.onLine && baseIdx === i) useBasemap((i + 1) % BASEMAPS.length);
   });
   baseLayer = layer;
 }
@@ -600,7 +626,7 @@ if ("serviceWorker" in navigator && import.meta.env.PROD) {
     // Dès la 1re visite, on met en cache les fichiers déjà chargés (JS, CSS, polices) pour le mode hors ligne.
     navigator.serviceWorker.ready.then(async () => {
       try {
-        const cache = await caches.open("ziyarat-v5");
+        const cache = await caches.open("ziyarat-v6");
         const urls = performance
           .getEntriesByType("resource")
           .map((e) => e.name)

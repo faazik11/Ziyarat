@@ -1,6 +1,6 @@
 /* Service worker : garde l'appli, les photos et les morceaux de carte déjà vus dispo hors ligne */
-const CACHE = "ziyarat-v5";
-const TILES = "ziyarat-tuiles-v3";
+const CACHE = "ziyarat-v6";
+const TILES = "ziyarat-tuiles-v4";
 const MAX_TILES = 1500;
 const BASE = new URL("./", self.location.href).href;
 const SHELL = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png",
@@ -15,6 +15,10 @@ self.addEventListener("install", (event) => {
       await self.skipWaiting();
     })()
   );
+});
+
+self.addEventListener("message", (e) => {
+  if (e.data === "trim-tiles") trimTiles();
 });
 
 self.addEventListener("activate", (event) => {
@@ -38,23 +42,15 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
 
-  // Morceaux de carte : cache d'abord (ils ne changent presque jamais)
+  // Morceaux de carte : avec du réseau, on laisse le navigateur les charger lui-même
+  // (les serveurs de carte refusent souvent les demandes relayées par le service worker).
+  // Sans réseau, on sert ceux que l'appli a déjà mis de côté.
   if (/(^|\.)(tile\.openstreetmap\.org|tile\.openstreetmap\.fr|tile\.opentopomap\.org)$/.test(url.hostname)) {
+    if (self.navigator.onLine) return;
     event.respondWith(
       (async () => {
         const cache = await caches.open(TILES);
-        const hit = await cache.match(req);
-        if (hit) return hit;
-        try {
-          const res = await fetch(req);
-          if (res.ok || res.type === "opaque") {
-            cache.put(req, res.clone());
-            trimTiles();
-          }
-          return res;
-        } catch {
-          return new Response("", { status: 504 });
-        }
+        return (await cache.match(req.url, { ignoreVary: true })) || new Response("", { status: 504 });
       })()
     );
     return;
