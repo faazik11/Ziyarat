@@ -1,6 +1,6 @@
 /* Service worker : garde l'appli, les photos et les morceaux de carte déjà vus dispo hors ligne */
-const CACHE = "ziyarat-v4";
-const TILES = "ziyarat-tuiles-v2";
+const CACHE = "ziyarat-v5";
+const TILES = "ziyarat-tuiles-v3";
 const MAX_TILES = 1500;
 const BASE = new URL("./", self.location.href).href;
 const SHELL = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png",
@@ -39,7 +39,7 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(req.url);
 
   // Morceaux de carte : cache d'abord (ils ne changent presque jamais)
-  if (/(^|\.)(tile\.openstreetmap\.org|basemaps\.cartocdn\.com|server\.arcgisonline\.com)$/.test(url.hostname)) {
+  if (/(^|\.)(tile\.openstreetmap\.org|tile\.openstreetmap\.fr|tile\.opentopomap\.org)$/.test(url.hostname)) {
     event.respondWith(
       (async () => {
         const cache = await caches.open(TILES);

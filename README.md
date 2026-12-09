@@ -8,7 +8,7 @@ Les textes viennent de la note de voyage partagée par ma sœur (orthographe cor
 
 ## Comment ça marche
 - **Appli** : TypeScript + Vite, publiée sur GitHub Pages à chaque push sur `main`, installable sur l'écran d'accueil.
-- **Carte** : Leaflet + OpenStreetMap. Bouton « Me localiser » pour voir sa position et la distance jusqu'à chaque lieu.
+- **Carte** : Leaflet + OpenStreetMap France (bascule auto sur OSM puis OpenTopoMap). Bouton « Me localiser » pour voir sa position et la distance jusqu'à chaque lieu.
 - **Itinéraire** : chaque fiche ouvre Google Maps ou Plans (Apple) avec le guidage jusqu'au lieu.
 - **Hors ligne** : le service worker (`public/sw.js`) garde l'appli, les photos et les morceaux de carte déjà vus.
   Astuce : avant le voyage, ouvrir l'appli avec du réseau et zoomer sur chaque zone pour que la carte soit dispo sans connexion.

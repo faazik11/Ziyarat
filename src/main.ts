@@ -11,7 +11,7 @@ const BASE = import.meta.env.BASE_URL;
 const VISITS_KEY = "ziyarat-visites";
 const INSTALL_KEY = "ziyarat-install-vu";
 const TOTAL = PLACES.length;
-const VERSION = "Version 4 · 9 déc.";
+const VERSION = "Version 5 · 9 déc.";
 
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -219,21 +219,13 @@ function renderList() {
 // ------------------------------------------------------------ Carte
 const map = L.map("map", { zoomControl: false, attributionControl: false });
 L.control.attribution({ position: "topright", prefix: false }).addTo(map);
-// Fonds de carte : CARTO Voyager (sobre et lisible). Si ses morceaux ne chargent pas sur le téléphone,
-// on bascule tout seul sur Esri, puis sur OpenStreetMap.
+// Fonds de carte sans clé d'API (CARTO et Esri en demandent une maintenant).
+// Si le premier ne charge pas sur le téléphone, on bascule tout seul sur le suivant.
+const OSM_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
 const BASEMAPS: { url: string; opt: L.TileLayerOptions }[] = [
-  {
-    url: "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
-    opt: { subdomains: "abcd", maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>' },
-  },
-  {
-    url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
-    opt: { maxZoom: 19, attribution: "Fond de carte &copy; Esri" },
-  },
-  {
-    url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-    opt: { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' },
-  },
+  { url: "https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png", opt: { subdomains: "abc", maxZoom: 19, attribution: OSM_ATTR + " France" } },
+  { url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png", opt: { maxZoom: 19, attribution: OSM_ATTR } },
+  { url: "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", opt: { subdomains: "abc", maxZoom: 17, attribution: OSM_ATTR + ", OpenTopoMap" } },
 ];
 let baseIdx = 0;
 let anyTile = false;
@@ -608,7 +600,7 @@ if ("serviceWorker" in navigator && import.meta.env.PROD) {
     // Dès la 1re visite, on met en cache les fichiers déjà chargés (JS, CSS, polices) pour le mode hors ligne.
     navigator.serviceWorker.ready.then(async () => {
       try {
-        const cache = await caches.open("ziyarat-v4");
+        const cache = await caches.open("ziyarat-v5");
         const urls = performance
           .getEntriesByType("resource")
           .map((e) => e.name)
