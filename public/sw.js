@@ -1,5 +1,5 @@
 /* Service worker : garde l'appli, les photos et les morceaux de carte déjà vus dispo hors ligne */
-const CACHE = "ziyarat-v8";
+const CACHE = "ziyarat-v9";
 const TILES = "ziyarat-tuiles-v4";
 const MAX_TILES = 1500;
 const BASE = new URL("./", self.location.href).href;
@@ -51,6 +51,21 @@ self.addEventListener("fetch", (event) => {
       (async () => {
         const cache = await caches.open(TILES);
         return (await cache.match(req.url, { ignoreVary: true })) || new Response("", { status: 504 });
+      })()
+    );
+    return;
+  }
+
+  // Photos des lieux ajoutés (Supabase) : cache d'abord, pour les revoir hors ligne
+  if (url.hostname.endsWith(".supabase.co") && url.pathname.includes("/storage/v1/object/public/")) {
+    event.respondWith(
+      (async () => {
+        const cache = await caches.open(CACHE);
+        const hit = await cache.match(req);
+        if (hit) return hit;
+        const res = await fetch(req);
+        if (res.ok) cache.put(req, res.clone());
+        return res;
       })()
     );
     return;

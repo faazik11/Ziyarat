@@ -1,5 +1,5 @@
-// Les lieux du guide : textes repris de la note de voyage (orthographe corrigée seulement).
-// Pour ajouter un lieu : copier un bloc, changer id / textes / coordonnées, mettre la photo dans public/photos/.
+// Lieux livrés avec l'appli : utilisés au tout premier lancement sans réseau.
+// Les lieux à jour (ajoutés / modifiés dans l'appli) sont dans Supabase, table ziyarat_lieux.
 
 export type Zone = "medine" | "badr" | "mecque";
 
@@ -27,6 +27,8 @@ export interface Place {
   approx?: 1;
   /** Histoire, un paragraphe par ligne */
   st: string[];
+  /** Ordre d'affichage (base de données) */
+  ordre?: number;
 }
 
 export const ZONES: Record<Zone, string> = {
