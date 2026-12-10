@@ -12,7 +12,7 @@ type Tab = "accueil" | "carte" | "journee" | "lieux";
 type Filter = "all" | "nord" | Zone;
 
 const BASE = import.meta.env.BASE_URL;
-const VERSION = "Version 9 · 10 déc.";
+const VERSION = "Version 10 · 10 déc.";
 const VISITS_KEY = "ziyarat-visites";
 const PLAN_KEY = "ziyarat-journee";
 const INSTALL_KEY = "ziyarat-install-vu";
@@ -63,6 +63,23 @@ const ICON = {
   lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
 };
 const ico = (k: keyof typeof ICON) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
+
+// ------------------------------------------------------------ Hauteur réelle de l'écran (iPhone, appli installée)
+// En mode « écran d'accueil », iOS arrête la page avant la barre du bas (hauteur de la barre d'état en moins) :
+// on donne à l'appli la hauteur physique de l'écran pour que les onglets touchent le bas.
+{
+  const iosApp =
+    /iphone|ipod/i.test(navigator.userAgent) &&
+    ((navigator as Navigator & { standalone?: boolean }).standalone || matchMedia("(display-mode: standalone)").matches);
+  const fit = () => {
+    const portrait = window.innerHeight >= window.innerWidth;
+    const h = iosApp && portrait ? Math.max(screen.height, window.innerHeight) : window.innerHeight;
+    document.documentElement.style.setProperty("--app-h", `${h}px`);
+  };
+  fit();
+  window.addEventListener("resize", fit);
+  window.addEventListener("orientationchange", () => setTimeout(fit, 300));
+}
 
 // ------------------------------------------------------------ État
 let places: Place[] = cachedPlaces();
@@ -129,7 +146,7 @@ $("#app").innerHTML = `
   <div class="hero">
     <img src="${BASE}photos/hira.jpg" alt="Vue de La Mecque depuis la grotte Hira">
     <div class="hero-top"><span class="pill-dark">Guide de ziyarat</span><button class="round" id="homeSearch" aria-label="Rechercher un lieu">${ico("search")}</button></div>
-    <div class="hero-txt"><h1>Médine &amp; La Mecque</h1><p id="heroSub"></p></div>
+    <div class="hero-txt"><h1>Médine &amp; La Mecque</h1></div>
   </div>
   <div class="sec" id="homeDay"></div>
   <div class="sec" id="installSec" hidden></div>
@@ -295,7 +312,6 @@ const rowHtml = (p: Place) => `
 
 function renderHome() {
   const total = places.length;
-  $("#heroSub").textContent = `${plural(total, "lieu", "lieux")}, leur histoire et le chemin pour y aller`;
   $("#zNord").textContent = `${plural(places.filter((p) => p.zone !== "mecque").length, "lieu", "lieux")} · route de Badr`;
   $("#zMecque").textContent = plural(places.filter((p) => p.zone === "mecque").length, "lieu", "lieux");
   $("#seeAll").textContent = `Voir les ${total} lieux`;
@@ -1314,7 +1330,7 @@ if ("serviceWorker" in navigator && import.meta.env.PROD) {
     // Dès la 1re visite, on met en cache les fichiers déjà chargés (JS, CSS, polices) pour le mode hors ligne.
     navigator.serviceWorker.ready.then(async () => {
       try {
-        const cache = await caches.open("ziyarat-v9");
+        const cache = await caches.open("ziyarat-v10");
         const urls = performance
           .getEntriesByType("resource")
           .map((e) => e.name)

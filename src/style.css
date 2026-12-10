@@ -30,7 +30,7 @@ svg.i { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-widt
 
 /* Cadre de l'appli : plein écran sur téléphone, colonne centrée sur ordinateur */
 /* position fixe sur tout l'écran : sur iPhone (appli installée), 100vh/100dvh s'arrête avant la barre d'accueil */
-#app { position: fixed; top: 0; bottom: 0; left: 0; right: 0; max-width: 560px; margin: 0 auto; background: #fff; overflow: hidden; box-shadow: 0 0 40px rgba(19, 32, 27, 0.12); }
+#app { position: fixed; top: 0; left: 0; right: 0; height: var(--app-h, 100%); max-width: 560px; margin: 0 auto; background: #fff; overflow: hidden; box-shadow: 0 0 40px rgba(19, 32, 27, 0.12); }
 .view { position: absolute; inset: 0 0 var(--tab-h) 0; overflow-y: auto; overscroll-behavior: contain; background: #fff; }
 .view[hidden] { display: none; }
 
