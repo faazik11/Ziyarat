@@ -11,7 +11,7 @@ const BASE = import.meta.env.BASE_URL;
 const VISITS_KEY = "ziyarat-visites";
 const INSTALL_KEY = "ziyarat-install-vu";
 const TOTAL = PLACES.length;
-const VERSION = "Version 7 · 9 déc.";
+const VERSION = "Version 8 · 10 déc.";
 
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -626,7 +626,7 @@ if ("serviceWorker" in navigator && import.meta.env.PROD) {
     // Dès la 1re visite, on met en cache les fichiers déjà chargés (JS, CSS, polices) pour le mode hors ligne.
     navigator.serviceWorker.ready.then(async () => {
       try {
-        const cache = await caches.open("ziyarat-v7");
+        const cache = await caches.open("ziyarat-v8");
         const urls = performance
           .getEntriesByType("resource")
           .map((e) => e.name)
