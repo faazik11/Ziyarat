@@ -1,5 +1,5 @@
 /* Service worker : garde l'appli, les photos et les morceaux de carte déjà vus dispo hors ligne */
-const CACHE = "ziyarat-v11";
+const CACHE = "ziyarat-v12";
 const TILES = "ziyarat-tuiles-v4";
 const MAX_TILES = 1500;
 const BASE = new URL("./", self.location.href).href;

@@ -12,7 +12,7 @@ type Tab = "accueil" | "carte" | "journee" | "lieux";
 type Filter = "all" | "nord" | Zone;
 
 const BASE = import.meta.env.BASE_URL;
-const VERSION = "Version 11 · 10 déc.";
+const VERSION = "Version 12 · 10 déc.";
 const VISITS_KEY = "ziyarat-visites";
 const PLAN_KEY = "ziyarat-journee";
 const INSTALL_KEY = "ziyarat-install-vu";
@@ -63,30 +63,6 @@ const ICON = {
   lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
 };
 const ico = (k: keyof typeof ICON) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
-
-// ------------------------------------------------------------ Hauteur réelle de l'écran (iPhone, appli installée)
-// En mode « écran d'accueil », iOS arrête la page avant la barre du bas (hauteur de la barre d'état en moins) :
-// on donne à l'appli la hauteur physique de l'écran pour que les onglets touchent le bas.
-{
-  const iosApp =
-    /iphone|ipod/i.test(navigator.userAgent) &&
-    ((navigator as Navigator & { standalone?: boolean }).standalone || matchMedia("(display-mode: standalone)").matches);
-  const fit = () => {
-    const portrait = window.innerHeight >= window.innerWidth;
-    const h = iosApp && portrait ? Math.max(screen.height, window.innerHeight) : window.innerHeight;
-    document.documentElement.style.setProperty("--app-h", `${h}px`);
-    // iPhone avec trait en bas (écran haut) : on garde 34 px sous les onglets, même si iOS annonce 0
-    const homeInd = iosApp && portrait && screen.height >= 812 && h > window.innerHeight;
-    document.documentElement.style.setProperty("--home-ind", homeInd ? "30px" : "0px");
-  };
-  fit();
-  // iOS donne parfois les bonnes dimensions un peu après le lancement : on recalcule
-  window.addEventListener("load", fit);
-  [300, 1000].forEach((ms) => setTimeout(fit, ms));
-  document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && setTimeout(fit, 100));
-  window.addEventListener("resize", fit);
-  window.addEventListener("orientationchange", () => setTimeout(fit, 300));
-}
 
 // ------------------------------------------------------------ État
 let places: Place[] = cachedPlaces();
@@ -1337,7 +1313,7 @@ if ("serviceWorker" in navigator && import.meta.env.PROD) {
     // Dès la 1re visite, on met en cache les fichiers déjà chargés (JS, CSS, polices) pour le mode hors ligne.
     navigator.serviceWorker.ready.then(async () => {
       try {
-        const cache = await caches.open("ziyarat-v11");
+        const cache = await caches.open("ziyarat-v12");
         const urls = performance
           .getEntriesByType("resource")
           .map((e) => e.name)
